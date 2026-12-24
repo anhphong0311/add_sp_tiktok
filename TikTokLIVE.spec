@@ -5,7 +5,7 @@ a = Analysis(
     ['desktop.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[('products-template.xlsx', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

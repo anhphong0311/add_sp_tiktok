@@ -162,24 +162,29 @@ def resolve_product_url(context, url):
     return f"https://shop.tiktok.com/vn/pdp/{product_id_match.group(1)}"
 
 
-def edge_executable():
+BROWSERS = {
+    "Edge": ("Microsoft Edge", "Microsoft", "Edge", "msedge.exe"),
+    "Chrome": ("Google Chrome", "Google", "Chrome", "chrome.exe"),
+}
+
+
+def browser_executable(browser):
+    name, vendor, product, executable = BROWSERS[browser]
     candidates = []
     for key in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
         root = os.environ.get(key)
         if root:
-            candidates.append(Path(root) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
-    candidates.extend(
-        [
-            Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
-            Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
-        ]
-    )
+            candidates.append(Path(root) / vendor / product / "Application" / executable)
     for candidate in dict.fromkeys(candidates):
         if candidate.is_file():
             return candidate.resolve()
     raise FileNotFoundError(
-        "Không tìm thấy Microsoft Edge. Hãy cài Edge hoặc kiểm tra đường dẫn msedge.exe."
+        f"Không tìm thấy {name}. Hãy cài {name} hoặc chọn trình duyệt khác."
     )
+
+
+def edge_executable():
+    return browser_executable("Edge")
 
 
 def read_results(path):
@@ -590,11 +595,11 @@ def wait_until_editor_ready(context, page, editor_url, set_name, allow_prompt):
     return page
 
 
-def launch_edge(playwright, profile):
-    executable = edge_executable()
+def launch_browser(playwright, profile, browser):
+    executable = browser_executable(browser)
     profile.mkdir(parents=True, exist_ok=True)
-    print(f"Microsoft Edge: {executable}")
-    print(f"Hồ sơ Edge: {profile.resolve()}")
+    print(f"{browser}: {executable}")
+    print(f"Hồ sơ {browser}: {profile.resolve()}")
     try:
         context = playwright.chromium.launch_persistent_context(
             user_data_dir=str(profile.resolve()),
@@ -607,11 +612,15 @@ def launch_edge(playwright, profile):
         message = str(exc)
         if "ProcessSingleton" in message or "user data directory" in message.lower():
             raise RuntimeError(
-                "Hồ sơ Edge đang được một tiến trình khác sử dụng. Hãy đóng cửa sổ Edge "
-                "đang dùng thư mục edge_profile rồi chạy lại."
+                f"Hồ sơ {browser} đang được sử dụng. Hãy đóng cửa sổ {browser} "
+                "do ứng dụng mở rồi chạy lại."
             ) from exc
-        raise RuntimeError(f"Không mở được Microsoft Edge: {message}") from exc
+        raise RuntimeError(f"Không mở được {browser}: {message}") from exc
     return context
+
+
+def launch_edge(playwright, profile):
+    return launch_browser(playwright, profile, "Edge")
 
 
 def record_result(args, urls, run_id, index, url, status, reason, before, after):
@@ -660,8 +669,8 @@ def run(args, *, urls=None, stop=None, on_progress=None):
         f"Còn lại: {len(pending)} | Lần này: {len(selected)}"
     )
     print("Chế độ:", "TOÀN BỘ" if args.all else f"THỬ {limit} URL")
-    edge = edge_executable()
-    print(f"Đã xác định đúng Microsoft Edge: {edge}")
+    browser = getattr(args, "browser", "Edge")
+    print(f"Trình duyệt: {browser_executable(browser)}")
     if args.dry_run or not selected:
         save_progress(args.progress, urls, args.output, run_id, running=False)
         export_report(args.report, urls, args.output)
@@ -672,7 +681,7 @@ def run(args, *, urls=None, stop=None, on_progress=None):
     stop_reason = ""
     try:
         with sync_playwright() as playwright:
-            context = launch_edge(playwright, args.profile)
+            context = launch_browser(playwright, args.profile, browser)
             page = context.pages[0] if context.pages else context.new_page()
             page = wait_until_editor_ready(
                 context,
@@ -753,7 +762,7 @@ def run(args, *, urls=None, stop=None, on_progress=None):
                         if not is_page_alive(page):
                             page = find_product_set_page(context)
                         if not is_page_alive(page):
-                            raise RuntimeError("Không còn tab Edge đang hoạt động")
+                            raise RuntimeError(f"Không còn tab {browser} đang hoạt động")
                         page = recover_product_set_editor(page, active_set_name)
                     except (PlaywrightError, RuntimeError) as recovery_exc:
                         stop_reason = (

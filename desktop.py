@@ -13,16 +13,23 @@ import main
 import updater
 
 DATA = Path(os.environ["LOCALAPPDATA"]) / "TikTokLiveProducts"
-PROFILE = DATA / "Edge"
 LIST_URL = "https://shop.tiktok.com/streamer/live/product/set"
+TEMPLATE = Path(__file__).resolve().with_name("products-template.xlsx")
 
 
-def options(path, name, full):
+def save_template(destination):
+    # Exclusive creation protects a filled workbook even if the dialog allows replacement.
+    data = TEMPLATE.read_bytes()
+    with destination.open("xb") as stream:
+        stream.write(data)
+
+
+def options(path, name, full, browser="Edge"):
     key = hashlib.sha256(name.encode()).hexdigest()[:16]
     folder = DATA / "Reports" / key
     return argparse.Namespace(
         input=path, set_name=name, all=full, limit=3, retry_failed=False,
-        dry_run=False, no_prompt=True, profile=PROFILE, editor_url=LIST_URL,
+        dry_run=False, no_prompt=True, profile=DATA / browser, browser=browser, editor_url=LIST_URL,
         output=folder / "results.csv", progress=folder / "progress.json",
         report=folder / "report.csv",
     )
@@ -37,9 +44,9 @@ def summary(args, urls):
             f"Lỗi {len(done)-len(success)}     Còn chờ {len(urls)-len(done)}")
 
 
-def login(stop):
+def login(stop, browser):
     with main.sync_playwright() as playwright:
-        context = main.launch_edge(playwright, PROFILE)
+        context = main.launch_browser(playwright, DATA / browser, browser)
         try:
             page = context.pages[0] if context.pages else context.new_page()
             page.goto(LIST_URL, wait_until="domcontentloaded")
@@ -66,14 +73,18 @@ class App:
         self.report = None
         self.path = tk.StringVar()
         self.name = tk.StringVar()
-        self.status = tk.StringVar(value="Đăng nhập bằng Edge ở lần sử dụng đầu tiên.")
+        self.browser = tk.StringVar(value="Edge")
+        self.status = tk.StringVar(value="Chọn Edge hoặc Chrome rồi đăng nhập TikTok lần đầu.")
         self.counts = tk.StringVar(value="Chọn file Excel chứa URL sản phẩm.")
         header = tk.Frame(root, bg="#182C42")
         header.pack(fill="x")
         tk.Label(header, text="TikTok LIVE     /     Thêm sản phẩm", fg="white",
                  bg="#182C42", font=("Segoe UI", 15, "bold")).pack(side="left", padx=22, pady=16)
-        self.login_btn = ttk.Button(header, text="Đăng nhập Edge", command=self.start_login)
+        self.login_btn = ttk.Button(header, text="Đăng nhập", command=self.start_login)
         self.login_btn.pack(side="right", padx=20)
+        self.selector = ttk.Combobox(header, values=list(main.BROWSERS), textvariable=self.browser,
+                                     state="readonly", width=9)
+        self.selector.pack(side="right", padx=(10, 0))
         self.update_btn = ttk.Button(header, text="Kiểm tra cập nhật", command=self.check)
         self.update_btn.pack(side="right")
         panel = ttk.Frame(root, padding=20)
@@ -83,8 +94,12 @@ class App:
         ttk.Label(panel, text="File Excel").grid(row=0, column=0, sticky="w")
         self.file = ttk.Entry(panel, textvariable=self.path, state="readonly")
         self.file.grid(row=0, column=1, sticky="ew", padx=12)
-        self.pick = ttk.Button(panel, text="Chọn file…", command=self.choose)
-        self.pick.grid(row=0, column=2)
+        file_actions = ttk.Frame(panel)
+        file_actions.grid(row=0, column=2)
+        self.sample = ttk.Button(file_actions, text="Lấy file mẫu", command=self.get_template)
+        self.sample.pack(side="left", padx=(0, 8))
+        self.pick = ttk.Button(file_actions, text="Chọn file…", command=self.choose)
+        self.pick.pack(side="left")
         ttk.Label(panel, text="Tên bộ sản phẩm").grid(row=1, column=0, sticky="w")
         self.entry = ttk.Entry(panel, textvariable=self.name)
         self.entry.grid(row=1, column=1, columnspan=2, sticky="ew", padx=(12, 0), pady=12)
@@ -155,6 +170,28 @@ class App:
         self.log.delete("1.0", "end")
         self.log.config(state="disabled")
 
+    def get_template(self):
+        path = filedialog.asksaveasfilename(
+            title="Lưu mẫu Excel", initialfile="products.xlsx", defaultextension=".xlsx",
+            filetypes=[("Excel", "*.xlsx")], confirmoverwrite=False,
+        )
+        if not path:
+            return
+        try:
+            save_template(Path(path))
+        except FileExistsError:
+            messagebox.showwarning("File đã tồn tại", "Hãy chọn tên khác để giữ dữ liệu cũ.")
+            return
+        except OSError as exc:
+            messagebox.showerror("Lưu file mẫu", str(exc))
+            return
+        self.status.set("Đã lưu mẫu. Dán mỗi URL vào một dòng ở cột A từ ô A2, lưu rồi chọn file.")
+        if messagebox.askyesno("Đã lưu file mẫu", "Mở file để nhập URL sản phẩm ngay?"):
+            try:
+                os.startfile(path)
+            except OSError:
+                messagebox.showinfo("Mở file mẫu", f"Hãy mở file bằng Excel tại {path}")
+
     def choose(self):
         path = filedialog.askopenfilename(filetypes=[("Excel", "*.xlsx")])
         if path:
@@ -163,15 +200,16 @@ class App:
             self.entry.focus_set()
 
     def start_login(self):
-        self.status.set("Đăng nhập TikTok trong Edge rồi đóng cửa sổ Edge để tiếp tục.")
-        self.launch(lambda: login(self.stop))
+        browser = self.browser.get()
+        self.status.set(f"Đăng nhập TikTok trong {browser} rồi đóng cửa sổ đó để tiếp tục.")
+        self.launch(lambda: login(self.stop, browser))
 
     def start(self, full):
         name = self.name.get().strip()
         if not name or not self.path.get():
             messagebox.showinfo("Thông tin cần nhập", "Chọn file Excel và nhập tên bộ sản phẩm.")
             return
-        args = options(Path(self.path.get()), name, full)
+        args = options(Path(self.path.get()), name, full, self.browser.get())
         try:
             urls = main.urls_from_excel(args.input)
             if not urls:
@@ -188,7 +226,7 @@ class App:
             return
         self.report = args.report
         self.bar.configure(maximum=max(1, count), value=0)
-        self.status.set(f"Đang kiểm tra bộ {name} trong Edge…")
+        self.status.set(f"Đang kiểm tra bộ {name} trong {args.browser}…")
         def progress(index, total, url, state, reason):
             label = "Lỗi" if state == "FAILED" else ("Có sẵn" if reason else "Đã thêm")
             self.events.put(("progress", index, summary(args, urls),
@@ -206,14 +244,15 @@ class App:
             except Exception as exc:
                 result = str(exc)[:350]
                 if "Không tìm thấy Product Set" in result:
-                    result += "\nKiểm tra tên bộ và đăng nhập Edge."
+                    result += "\nKiểm tra tên bộ và đăng nhập trên trình duyệt đã chọn."
                 self.events.put(("done", result, False))
                 return
             self.events.put(("done", result, True))
         threading.Thread(target=worker).start()
 
     def controls(self):
-        for widget in (self.login_btn, self.pick, self.entry, self.trial, self.full):
+        self.selector.config(state="disabled" if self.busy else "readonly")
+        for widget in (self.login_btn, self.sample, self.pick, self.entry, self.trial, self.full):
             widget.config(state="disabled" if self.busy else "normal")
         self.cancel.config(state="normal" if self.busy and not self.updating else "disabled")
         self.update_btn.config(state="disabled" if self.busy or self.checking else "normal")

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-VERSION = "1.1.0"
+VERSION = "1.2.1"
 REPOSITORY = "anhphong0311/add_sp_tiktok"
 ASSET = "TikTokLIVE.exe"
 MAX_SIZE = 200 * 1024 * 1024
