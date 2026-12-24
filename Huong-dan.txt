@@ -1,0 +1,15 @@
+TikTok LIVE – Thêm sản phẩm
+
+1. Giải nén ZIP trên Windows 64-bit có Microsoft Edge. Mở TikTokLIVE.exe.
+2. Bấm Đăng nhập Edge. Đăng nhập TikTok Shop bằng tài khoản có quyền sửa bộ sản phẩm.
+   Khi thấy danh sách bộ sản phẩm, đóng cửa sổ Edge vừa mở.
+3. Dán URL sản phẩm vào cột A của products.xlsx từ dòng 2, mỗi dòng một URL. Lưu file.
+4. Bấm Chọn file, chọn file Excel và nhập chính xác tên bộ đã tạo trên TikTok.
+5. Bấm Chạy thử 3 sản phẩm hoặc Thêm toàn bộ. Kiểm tra tên bộ và số URL trước khi xác nhận.
+6. Bấm Mở báo cáo sau khi chạy. Các dòng FAILED ghi lý do lỗi, PENDING là các URL còn chờ.
+   Dừng sẽ kết thúc sau thao tác hiện tại. Chọn lại file và tên bộ để tiếp tục các URL còn chờ.
+
+Ứng dụng lưu hồ sơ Edge và tiến độ trong %LOCALAPPDATA%\TikTokLiveProducts.
+Mỗi người dùng Windows nên dùng một tài khoản TikTok và tên bộ riêng biệt.
+Tiến độ dựa trên tên bộ và URL. Nếu tạo bộ mới, hãy dùng tên mới.
+Đóng báo cáo CSV trước khi chạy tiếp. Mỗi bộ chứa tối đa 100 sản phẩm.

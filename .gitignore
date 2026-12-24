@@ -1,0 +1,12 @@
+*
+!/.gitignore
+!/README.md
+!/README.txt
+!/Huong-dan.txt
+!/main.py
+!/desktop.py
+!/updater.py
+!/TikTokLIVE.spec
+!/release.ps1
+!/requirements.txt
+!/requirements-build.txt
